@@ -1,8 +1,9 @@
-from flask import Flask, render_template
+import os
 import threading
+
 import can
 import cantools
-import time
+from flask import Flask, render_template
 
 # Create the Flask app
 app = Flask(__name__)
@@ -42,13 +43,20 @@ def index():
 
 if __name__ == '__main__':
     # Connect to the CAN bus
-    bus = can.interface.Bus(channel='can0', bustype='socketcan')
+    bus = can.interface.Bus(
+        channel=os.environ.get('CAN_CHANNEL', 'can0'), bustype='socketcan'
+    )
 
     # Load the DBC file
-    db = cantools.db.load_file('your_dbc_file.dbc')
+    db = cantools.db.load_file(os.environ.get('DBC_FILE', 'your_dbc_file.dbc'))
 
     # Start a background thread to update the signal values
     threading.Thread(target=update_signal_values, args=(bus, db), daemon=True).start()
 
-    # Start the Flask server
-    app.run(host='0.0.0.0')
+    # The server exposes vehicle data without authentication, so it binds to
+    # loopback unless the operator explicitly opts in to another interface.
+    app.run(
+        host=os.environ.get('WEB_PLAYGROUND_HOST', '127.0.0.1'),
+        port=int(os.environ.get('WEB_PLAYGROUND_PORT', '5000')),
+        debug=False,
+    )
